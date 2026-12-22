@@ -20,20 +20,22 @@ title = "Negative Swap Spreads and Limited Arbitrage"
 authors = "Urban J. Jermann"
 year = 2020
 journal = "Review of Financial Studies"
-description = "The paper addresses the phenomenon of negative swap spreads, where fixed rates for interest rate swaps have been below Treasury rates since 2008."
+description = "The paper addresses the phenomenon of negative swap spreads, where fixed rates for 30-year interest rate swaps have been mostly below Treasury rates since October 2008."
 empirical_facts = [
-    "Since October 2008, 30-year interest rate swap spreads have been negative.",
+    "Since October 2008, fixed rates on 30-year interest rate swaps have been mostly below Treasury yields of the same maturity.",
     "Empirical evidence shows a negative relation between term spreads and swap spreads.",
-    "Swap spreads declined sharply in 2015, coinciding with banks' disclosure of supplementary leverage ratios.",
 ]
 lessons_learned = [
     "Negative swap spreads can occur naturally in the presence of market frictions that limit arbitrage.",
-    "Regulatory changes, such as increased capital requirements, have made it more costly for banks to hold Treasuries.",
+    "Capital requirements such as the supplementary leverage ratio are one of the costs of holding Treasuries that can produce negative swap spreads.",
 ]
 
-[Siriwardane2021]
+[Siriwardane2025]
 title = "Segmented Arbitrage"
 authors = "Emil Siriwardane, Adi Sunderam, and Jonathan Wallen"
-year = 2021
-description = "The paper provides data on Treasury-swap spreads as part of a broader analysis of arbitrage spreads."
-data_sources = ["Bloomberg Treasury yields", "Interest rate swap data"]
+year = 2025
+journal = "Journal of Finance"
+volume = "80(5)"
+pages = "2543-2590"
+description = "The paper measures the Treasury-swap arbitrage spread as the OIS swap rate minus the Treasury yield, one of its seven arbitrage strategies."
+data_sources = ["Bloomberg OIS swap rates", "Treasury yields"]

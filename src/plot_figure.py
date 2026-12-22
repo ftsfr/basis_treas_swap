@@ -4,26 +4,29 @@ Plot Treasury-Swap Figures.
 Utilities to create and save the replicated, updated, and supplementary plots using Plotly.
 """
 
+import sys
 from pathlib import Path
 from datetime import date
 from typing import Optional
+
+sys.path.insert(0, "./src")
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from settings import config
-from supplementary import supplementary_main
+import chartbook
+import calc_treasury_swap_basis
+import pull_bbg_treasury_swap
+from compare_table1 import SAMPLE_END, SAMPLE_START
 
 # Defaults for plotting windows
-DEFAULT_START_DATE = pd.Timestamp("1998-01-01").date()
+DEFAULT_START_DATE = pd.Timestamp("1998-01-01")
 DEFAULT_END_DATE = None  # None means use full available range
 
-# Specific cut-off used for the replicated figure
-REPLICATION_END_DATE = pd.Timestamp("2025-08-01").date()
-
-DATA_DIR = config("DATA_DIR")
-OUTPUT_DIR = config("OUTPUT_DIR")
+BASE_DIR = chartbook.env.get_project_root()
+DATA_DIR = BASE_DIR / "_data"
+OUTPUT_DIR = BASE_DIR / "_output"
 
 
 def plot_figure(
@@ -44,8 +47,8 @@ def plot_figure(
     Returns
     - Plotly Figure object
     """
-    start_dt = pd.to_datetime(start_date).date() if start_date is not None else None
-    end_dt = pd.to_datetime(end_date).date() if end_date is not None else None
+    start_dt = pd.to_datetime(start_date) if start_date is not None else None
+    end_dt = pd.to_datetime(end_date) if end_date is not None else None
 
     fig = go.Figure()
 
@@ -71,7 +74,7 @@ def plot_figure(
         )
 
     fig.update_layout(
-        title="Treasury-Swap Arbitrage Spreads",
+        title="Treasury-Swap Arbitrage Spreads (OIS swap rate minus Treasury yield)",
         xaxis_title="Date",
         yaxis_title="Arbitrage Spread (bps)",
     )
@@ -81,7 +84,7 @@ def plot_figure(
 
 
 def plot_supplementary(
-    replication_df: pd.DataFrame,
+    legs_df: pd.DataFrame,
     save_path: str | Path,
     start_date: Optional[date | pd.Timestamp] = DEFAULT_START_DATE,
     end_date: Optional[date | pd.Timestamp] = DEFAULT_END_DATE,
@@ -90,25 +93,19 @@ def plot_supplementary(
     Create and save supplementary plots of log Treasury and Swap rates using Plotly.
 
     Parameters
-    - replication_df: DataFrame with cleaned Treasury and Swap series
+    - legs_df: Output of calc_treasury_swap_basis.prepare_data
     - save_path: Base file path; one file per tenor will be saved
     - start_date: Start date for the plot window
     - end_date: End date for the plot window
     """
-    start_dt = pd.to_datetime(start_date).date() if start_date is not None else None
-    end_dt = pd.to_datetime(end_date).date() if end_date is not None else None
+    start_dt = pd.to_datetime(start_date) if start_date is not None else None
+    end_dt = pd.to_datetime(end_date) if end_date is not None else None
 
     base_path = Path(save_path)
 
     for year in [1, 2, 3, 5, 10, 20, 30]:
-        trea_col = f"GT{year} Govt"
-        swap_col = f"USSO{year} CMPN Curncy"
-
-        if trea_col not in replication_df.columns or swap_col not in replication_df.columns:
-            continue
-
-        trea = replication_df[trea_col]
-        swap = replication_df[swap_col]
+        trea = legs_df[f"{year}Y_Treasury"]
+        swap = legs_df[f"{year}Y_Swap"]
 
         if start_dt is not None and end_dt is not None:
             trea = trea.loc[start_dt:end_dt]
@@ -139,12 +136,12 @@ def plot_supplementary(
                 x=swap_plot.index,
                 y=np.log(100 * swap_plot),
                 mode="lines",
-                name=f"{year}Y Swap",
+                name=f"{year}Y OIS swap",
             )
         )
 
         fig.update_layout(
-            title="Treasury and Swap Rates",
+            title="Treasury Yields and OIS Swap Rates",
             xaxis_title="Date",
             yaxis_title="Log Rates",
         )
@@ -153,46 +150,33 @@ def plot_supplementary(
         fig.write_html(year_path)
 
 
-def plot_main(data_dir: Path = DATA_DIR) -> None:
+def plot_main(data_dir: Path = DATA_DIR, output_dir: Path = OUTPUT_DIR) -> None:
     """
     Create and save the replicated, updated, and supplementary plots.
 
-    - Replicated plot uses REPLICATION_END_DATE.
-    - Updated plot uses full available range (no end date cap).
-    - Supplementary plots use full available range.
+    - Replicated plot covers the sample of Siriwardane, Sunderam and Wallen,
+      January 2010 to February 2020.
+    - Updated plot uses the full available range.
+    - Supplementary plots show the two legs from 2010.
     """
-    data_dir = Path(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
-    out_dir = Path(OUTPUT_DIR)
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    file = data_dir / "swap_spreads.parquet"
-    # Load precomputed arbitrage spreads created in format step
-    arb_df = pd.read_parquet(file)
-
-    rep_df = supplementary_main(data_dir=data_dir)
-
-    plot_figure(
-        arb_df,
-        out_dir / "replicated_swap_spread_arb_figure.html",
-        start_date=DEFAULT_START_DATE,
-        end_date=REPLICATION_END_DATE,
+    arb_df = calc_treasury_swap_basis.load_treasury_swap_basis(data_dir=data_dir)
+    legs_df = calc_treasury_swap_basis.prepare_data(
+        pull_bbg_treasury_swap.load_treasury_yields(data_dir=data_dir),
+        pull_bbg_treasury_swap.load_swap_rates(data_dir=data_dir),
     )
 
+    output_dir = Path(output_dir)
     plot_figure(
         arb_df,
-        out_dir / "updated_swap_spread_arb_figure.html",
-        start_date=DEFAULT_START_DATE,
-        end_date=None,  # show full available range
+        output_dir / "replicated_swap_spread_arb_figure.html",
+        start_date=SAMPLE_START,
+        end_date=SAMPLE_END,
     )
-
+    plot_figure(arb_df, output_dir / "updated_swap_spread_arb_figure.html")
     plot_supplementary(
-        rep_df,
-        out_dir / "replication_figure.html",
-        start_date=DEFAULT_START_DATE,
-        end_date=None,
+        legs_df, output_dir / "replication_figure.html", start_date=SAMPLE_START
     )
 
 
 if __name__ == "__main__":
-    plot_main(data_dir=DATA_DIR)
+    plot_main()

@@ -1,16 +1,20 @@
 """
-Calculate Treasury-Swap basis (arbitrage spreads).
+Calculate Treasury-Swap arbitrage spreads.
 
-The Treasury-Swap basis is calculated as:
-    Basis = Treasury Yield - Swap Rate
+    Arb_Swap_n = (n-year OIS swap rate - n-year Treasury yield) * 100
 
-This spread measures the relative value between Treasury securities and
-interest rate swaps at various maturities. Positive values indicate
-Treasuries yield more than swaps, negative values indicate swaps yield more.
+in basis points, signed. This is the OIS swap spread that Siriwardane, Sunderam and
+Wallen, "Segmented Arbitrage", use as the Treasury-swap arbitrage spread (Section 3.1.1,
+p. 16 of HBS working paper 24-030). A negative spread means that the Treasury yields
+more than the swap (the Treasury is cheap to swaps); that is the arbitrage. A positive
+spread is not a guaranteed arbitrage.
 
 Data Sources:
-    - Bloomberg Treasury constant maturity yields
-    - Bloomberg USD swap rates
+    - Bloomberg generic on-the-run Treasury yields (GT{n} Govt)
+    - Bloomberg USD OIS swap rates (USSO{n} CMPN Curncy)
+
+As in the paper, the two rates are subtracted as quoted: the OIS rate is annual ACT/360,
+the Treasury yield is semi-annual. See the README for the size of this.
 """
 
 import sys
@@ -19,182 +23,119 @@ from pathlib import Path
 sys.path.insert(0, "./src")
 
 import pandas as pd
-import numpy as np
 
 import chartbook
 import pull_bbg_treasury_swap
+from pull_bbg_treasury_swap import SWAP_TICKERS, TREASURY_TICKERS
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 
-# Mapping from Bloomberg tickers to tenor names
-TREASURY_MAPPING = {
-    "USGG1YR": "1Y",
-    "USGG2YR": "2Y",
-    "USGG3YR": "3Y",
-    "USGG5YR": "5Y",
-    "USGG10YR": "10Y",
-    "USGG20YR": "20Y",
-    "USGG30YR": "30Y",
-}
-
-SWAP_MAPPING = {
-    "USSW1": "1Y",
-    "USSW2": "2Y",
-    "USSW3": "3Y",
-    "USSW5": "5Y",
-    "USSW10": "10Y",
-    "USSW20": "20Y",
-    "USSW30": "30Y",
-}
+TENORS = list(TREASURY_TICKERS)
 
 # Output column names (in basis points)
-OUTPUT_COLUMNS = {
-    "1Y": "Arb_Swap_1",
-    "2Y": "Arb_Swap_2",
-    "3Y": "Arb_Swap_3",
-    "5Y": "Arb_Swap_5",
-    "10Y": "Arb_Swap_10",
-    "20Y": "Arb_Swap_20",
-    "30Y": "Arb_Swap_30",
-}
+OUTPUT_COLUMNS = {tenor: f"Arb_Swap_{tenor}" for tenor in TENORS}
+
+
+def select_tickers(df, tickers, suffix):
+    """
+    Return one column per tenor, named "{tenor}Y_{suffix}", with a DatetimeIndex.
+
+    The Bloomberg columns may be two-level, ("GT1 Govt", "PX_LAST"), or flat,
+    "GT1 Govt_PX_LAST" or "GT1 Govt". Dates are in the index or in a column "index".
+
+    Raises
+    ------
+    ValueError
+        If a tenor is missing or has no data.
+    """
+    if "index" in df.columns:
+        df = df.set_index("index")
+    names = [col[0] if isinstance(col, tuple) else col for col in df.columns]
+    df = df.set_axis([name.removesuffix("_PX_LAST") for name in names], axis=1)
+
+    missing = [t for t in tickers.values() if t not in df.columns or df[t].isna().all()]
+    if missing:
+        raise ValueError(f"No {suffix} data for {missing}. Columns: {list(df.columns)}")
+
+    df = df[list(tickers.values())]
+    df.columns = [f"{tenor}Y_{suffix}" for tenor in tickers]
+    df.index = pd.to_datetime(df.index)
+    return df
 
 
 def prepare_data(treasury_df, swap_df):
     """
-    Prepare Treasury and swap data for basis calculations.
+    Put Treasury yields and swap rates side by side, on the dates that both have.
 
     Parameters
     ----------
     treasury_df : pd.DataFrame
-        Treasury yields from Bloomberg
+        Treasury yields from Bloomberg, in percent
     swap_df : pd.DataFrame
-        Swap rates from Bloomberg
+        OIS swap rates from Bloomberg, in percent
 
     Returns
     -------
     pd.DataFrame
-        Merged DataFrame with standardized column names
+        Columns "{tenor}Y_Treasury" and "{tenor}Y_Swap", indexed by date
     """
-    # Set Date as index
-    treasury_df = (
-        treasury_df.set_index("index") if "index" in treasury_df.columns else treasury_df
+    return select_tickers(treasury_df, TREASURY_TICKERS, "Treasury").merge(
+        select_tickers(swap_df, SWAP_TICKERS, "Swap"),
+        left_index=True,
+        right_index=True,
+        how="inner",
     )
-    swap_df = (
-        swap_df.set_index("index") if "index" in swap_df.columns else swap_df
-    )
-
-    # Clean up column names - extract ticker from Bloomberg format
-    def clean_columns(df, mapping, suffix):
-        new_cols = {}
-        for col in df.columns:
-            if "_PX_LAST" in col:
-                ticker = col.split()[0]
-                if ticker in mapping:
-                    new_cols[col] = f"{mapping[ticker]}_{suffix}"
-        df = df.rename(columns=new_cols)
-        return df
-
-    treasury_df = clean_columns(treasury_df, TREASURY_MAPPING, "Treasury")
-    swap_df = clean_columns(swap_df, SWAP_MAPPING, "Swap")
-
-    # Merge dataframes
-    df_merged = treasury_df.merge(
-        swap_df, left_index=True, right_index=True, how="inner"
-    )
-
-    return df_merged
 
 
 def compute_treasury_swap_basis(df_merged):
     """
-    Compute Treasury-Swap basis in basis points.
+    Compute (swap rate - Treasury yield) * 100 for each tenor.
 
-    The basis is calculated as: (Treasury Yield - Swap Rate) * 100
-    to convert from percentage to basis points.
+    A spread is missing when either leg is missing: nothing is filled forward.
 
     Parameters
     ----------
     df_merged : pd.DataFrame
-        DataFrame with Treasury yields and swap rates
+        Output of prepare_data
 
     Returns
     -------
     pd.DataFrame
-        DataFrame with basis spreads for each tenor
+        Signed spreads in basis points, one column per tenor
     """
-    tenors = ["1Y", "2Y", "3Y", "5Y", "10Y", "20Y", "30Y"]
+    basis_df = pd.DataFrame(
+        {
+            OUTPUT_COLUMNS[tenor]: (
+                df_merged[f"{tenor}Y_Swap"] - df_merged[f"{tenor}Y_Treasury"]
+            )
+            * 100
+            for tenor in TENORS
+        }
+    )
+    empty = [col for col in basis_df.columns if basis_df[col].isna().all()]
+    if empty:
+        raise ValueError(f"No date has both a swap rate and a Treasury yield for {empty}")
+    return basis_df.dropna(how="all")
 
-    for tenor in tenors:
-        treas_col = f"{tenor}_Treasury"
-        swap_col = f"{tenor}_Swap"
-        output_col = OUTPUT_COLUMNS[tenor]
 
-        if treas_col in df_merged.columns and swap_col in df_merged.columns:
-            # Basis = Treasury - Swap, converted to basis points
-            df_merged[output_col] = (df_merged[treas_col] - df_merged[swap_col]) * 100
-
-    return df_merged
-
-
-def calculate_treasury_swap_basis(end_date=None, data_dir=DATA_DIR):
-    """
-    Calculate Treasury-Swap basis spreads.
-
-    Parameters
-    ----------
-    end_date : str, optional
-        End date for the data
-    data_dir : Path
-        Directory containing the data files
-
-    Returns
-    -------
-    pd.DataFrame
-        DataFrame with basis spreads in basis points
-    """
-    data_dir = Path(data_dir)
-
-    print(">> Calculating Treasury-Swap basis...")
-
-    # Load data
+def calculate_treasury_swap_basis(data_dir=DATA_DIR):
+    """Load the two Bloomberg files and return the spreads in basis points."""
     treasury_df = pull_bbg_treasury_swap.load_treasury_yields(data_dir=data_dir)
     swap_df = pull_bbg_treasury_swap.load_swap_rates(data_dir=data_dir)
-
-    # Prepare data
-    df_merged = prepare_data(treasury_df, swap_df)
-
-    # Filter by end date if specified
-    if end_date:
-        date = pd.Timestamp(end_date).date()
-        df_merged = df_merged.loc[:date]
-
-    # Compute basis
-    df_merged = compute_treasury_swap_basis(df_merged)
-
-    # Extract just the basis columns
-    basis_cols = [col for col in OUTPUT_COLUMNS.values() if col in df_merged.columns]
-    basis_df = df_merged[basis_cols].copy()
-
-    # Forward fill missing values
-    basis_df = basis_df.ffill()
-
-    print(f">> Records: {len(basis_df):,}")
-    return basis_df
+    return compute_treasury_swap_basis(prepare_data(treasury_df, swap_df))
 
 
 def load_treasury_swap_basis(data_dir=DATA_DIR):
-    """Load calculated Treasury-Swap basis from parquet file."""
-    path = data_dir / "treasury_swap_basis.parquet"
-    return pd.read_parquet(path)
+    """Load calculated Treasury-Swap spreads from parquet file."""
+    return pd.read_parquet(Path(data_dir) / "treasury_swap_basis.parquet")
 
 
-def main():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-    basis_df = calculate_treasury_swap_basis(data_dir=DATA_DIR)
-    basis_df.to_parquet(DATA_DIR / "treasury_swap_basis.parquet")
-    print(">> Saved treasury_swap_basis.parquet")
+def main(data_dir=DATA_DIR):
+    print(">> Calculating Treasury-Swap basis...")
+    basis_df = calculate_treasury_swap_basis(data_dir=data_dir)
+    basis_df.to_parquet(Path(data_dir) / "treasury_swap_basis.parquet")
+    print(f">> Saved treasury_swap_basis.parquet ({len(basis_df):,} dates)")
 
 
 if __name__ == "__main__":

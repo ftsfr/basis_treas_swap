@@ -1,6 +1,6 @@
 [project]
 name = "Treasury-Swap Arbitrage Spreads"
-description = "Treasury-Swap basis measuring arbitrage opportunities between Treasury yields and swap rates"
+description = "Treasury-swap arbitrage spreads: OIS swap rate minus Treasury yield, following Siriwardane, Sunderam and Wallen"
 contributors = [
     "Jeremy Bejarano",
 ]
@@ -17,15 +17,15 @@ build = "doit"
 [notebooks.summary_treasury_swap_basis]
 name = "summary_treasury_swap_basis"
 description = "Summary statistics and visualization of Treasury-Swap basis"
-path = "_output/summary_treasury_swap_basis.ipynb"
+path = "_output/summary_treasury_swap_basis_ipynb.ipynb"
 publishable = true
 
 [dataframes.ftsfr_treasury_swap_basis]
 name = "ftsfr_treasury_swap_basis"
-description = "Daily Treasury-Swap arbitrage spreads for 7 tenors"
+description = "Daily Treasury-Swap arbitrage spreads (OIS swap rate minus Treasury yield) for 7 tenors"
 sources = [
     "Bloomberg Treasury Yields",
-    "Bloomberg Swap Rates",
+    "Bloomberg OIS Swap Rates",
 ]
 providers = [
     "Bloomberg",
@@ -57,7 +57,7 @@ date_col = "ds"
 docs = """
 ## Treasury-Swap Basis
 
-Treasury-Swap arbitrage spreads in basis points.
+Treasury-Swap arbitrage spreads in basis points, signed.
 
 ### Columns
 
@@ -65,19 +65,18 @@ Treasury-Swap arbitrage spreads in basis points.
 |--------|-------------|
 | unique_id | Tenor identifier (e.g., Arb_Swap_1, Arb_Swap_10) |
 | ds | Date |
-| y | Basis spread in basis points |
+| y | OIS swap rate minus Treasury yield, in basis points |
 
 ### Methodology
 
 $$
-\\text{Basis} = (\\text{Treasury Yield} - \\text{Swap Rate}) \\times 100
+\\text{Basis} = (\\text{OIS Swap Rate} - \\text{Treasury Yield}) \\times 100
 $$
 
 ### Interpretation
 
-- Basis > 0: Treasuries yield more than swaps
-- Basis < 0: Swaps yield more than Treasuries
-- Basis = 0: No arbitrage opportunity
+- Basis < 0: Treasuries yield more than swaps (Treasury cheap to swaps). This is the arbitrage.
+- Basis > 0: Swaps yield more than Treasuries (Treasury rich to swaps). Not a guaranteed arbitrage.
 
 ### Series
 
@@ -85,14 +84,16 @@ Arb_Swap_1, Arb_Swap_2, Arb_Swap_3, Arb_Swap_5, Arb_Swap_10, Arb_Swap_20, Arb_Sw
 
 ### Data Source
 
-Bloomberg Treasury constant maturity yields (USGG series) and USD swap rates (USSW series)
+Bloomberg generic on-the-run Treasury yields (`GT{n} Govt`) and USD OIS swap rates on the fed funds
+rate (`USSO{n} CMPN Curncy`). The 20-year series starts on 2020-05-21. US bond market holidays are
+kept, usually with the last Treasury quote. See the README for these and other limits of the data.
 """
 
 [charts.treasury_swap_basis]
 name = "Treasury-Swap Basis"
 description = "Time series of Treasury-Swap arbitrage spreads by tenor"
 dataframe = "ftsfr_treasury_swap_basis"
-path = "./_output/replicated_swap_spread_arb_figure.html"
+path = "./_output/updated_swap_spread_arb_figure.html"
 tags = [
     "Treasury",
     "Swap",
@@ -106,7 +107,25 @@ Time series plot showing the Treasury-Swap arbitrage spreads across different ma
 
 ### Interpretation
 
-- Positive spreads indicate Treasuries yield more than swaps
-- Negative spreads indicate swaps yield more than Treasuries
-- Spread dynamics reflect funding conditions and balance sheet constraints
+- The spread is the OIS swap rate minus the Treasury yield
+- Negative spreads indicate Treasuries yield more than swaps (Treasury cheap), the arbitrage
+- Positive spreads indicate swaps yield more than Treasuries (Treasury rich)
+"""
+
+[charts.treasury_swap_basis_replicated]
+name = "Treasury-Swap Basis, Sample of the Paper"
+description = "Treasury-Swap arbitrage spreads by tenor, January 2010 to February 2020"
+dataframe = "ftsfr_treasury_swap_basis"
+path = "./_output/replicated_swap_spread_arb_figure.html"
+tags = [
+    "Treasury",
+    "Swap",
+    "arbitrage",
+    "basis",
+]
+docs = """
+## Treasury-Swap Arbitrage Spreads, January 2010 to February 2020
+
+The same spreads over the sample of Siriwardane, Sunderam and Wallen, "Segmented Arbitrage". Their
+Table 1 summarizes the absolute values; the README compares the two.
 """

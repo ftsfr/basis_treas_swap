@@ -111,6 +111,7 @@ def task_calc():
         "actions": ["python src/calc_treasury_swap_basis.py"],
         "file_dep": [
             "src/calc_treasury_swap_basis.py",
+            "src/pull_bbg_treasury_swap.py",
             DATA_DIR / "treasury_yields.parquet",
             DATA_DIR / "swap_rates.parquet",
         ],
@@ -140,13 +141,31 @@ def task_generate_charts():
         "actions": ["python src/plot_figure.py"],
         "file_dep": [
             "src/plot_figure.py",
-            "src/supplementary.py",
-            DATA_DIR / "swap_spreads.parquet",
+            "src/compare_table1.py",
+            "src/calc_treasury_swap_basis.py",
+            DATA_DIR / "treasury_yields.parquet",
+            DATA_DIR / "swap_rates.parquet",
+            DATA_DIR / "treasury_swap_basis.parquet",
         ],
         "targets": [
             OUTPUT_DIR / "replicated_swap_spread_arb_figure.html",
             OUTPUT_DIR / "updated_swap_spread_arb_figure.html",
+            *[OUTPUT_DIR / f"replication_figure{n}.html" for n in (1, 2, 3, 5, 10, 20, 30)],
         ],
+        "verbosity": 2,
+        "task_dep": ["calc"],
+    }
+
+
+def task_compare_table1():
+    """Compare the spreads with Table 1 of Siriwardane, Sunderam and Wallen."""
+    return {
+        "actions": ["python src/compare_table1.py"],
+        "file_dep": [
+            "src/compare_table1.py",
+            DATA_DIR / "treasury_swap_basis.parquet",
+        ],
+        "targets": [OUTPUT_DIR / "table1_comparison.csv"],
         "verbosity": 2,
         "task_dep": ["calc"],
     }
@@ -157,6 +176,7 @@ notebook_tasks = {
         "path": "./src/summary_treasury_swap_basis_ipynb.py",
         "file_dep": [
             DATA_DIR / "ftsfr_treasury_swap_basis.parquet",
+            OUTPUT_DIR / "table1_comparison.csv",
         ],
         "targets": [],
     },
@@ -189,7 +209,7 @@ def task_run_notebooks():
                 *notebook_tasks[notebook]["targets"],
             ],
             "clean": True,
-            "task_dep": ["format"],
+            "task_dep": ["format", "compare_table1"],
         }
 
 

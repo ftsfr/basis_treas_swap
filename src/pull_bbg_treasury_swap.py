@@ -1,8 +1,9 @@
 """
 Fetches Treasury yields and swap rates from Bloomberg for basis calculations.
 
-This module pulls Treasury constant maturity yields and USD swap rates
-to calculate Treasury-Swap arbitrage spreads.
+This module pulls generic on-the-run Treasury yields (GT{n} Govt) and USD overnight
+indexed swap (OIS) rates on the fed funds rate (USSO{n} CMPN Curncy). The arbitrage
+spread is defined on OIS, not on LIBOR swaps (USSW{n}).
 """
 
 import sys
@@ -18,8 +19,12 @@ BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 END_DATE = pd.Timestamp.today().strftime("%Y-%m-%d")
 
+# Bloomberg tickers by tenor in years
+TREASURY_TICKERS = {n: f"GT{n} Govt" for n in [1, 2, 3, 5, 10, 20, 30]}
+SWAP_TICKERS = {n: f"USSO{n} CMPN Curncy" for n in [1, 2, 3, 5, 10, 20, 30]}
 
-def pull_treasury_swap_data(start_date="1990-01-01", end_date=END_DATE):
+
+def pull_treasury_swap_data(start_date="2000-01-01", end_date=END_DATE):
     """
     Fetch historical Treasury yields and swap rates from Bloomberg using xbbg.
 
@@ -34,33 +39,11 @@ def pull_treasury_swap_data(start_date="1990-01-01", end_date=END_DATE):
     -------
     dict
         Dictionary with two DataFrames:
-        - 'treasury_yields': Treasury constant maturity yields
-        - 'swap_rates': USD swap rates
+        - 'treasury_yields': generic on-the-run Treasury yields
+        - 'swap_rates': USD OIS swap rates
     """
     # import here to enhance compatibility with devices that don't support xbbg
     from xbbg import blp
-
-    # Treasury yield tickers (constant maturity)
-    treasury_tickers = [
-        "USGG1YR Index",   # 1-Year Treasury
-        "USGG2YR Index",   # 2-Year Treasury
-        "USGG3YR Index",   # 3-Year Treasury
-        "USGG5YR Index",   # 5-Year Treasury
-        "USGG10YR Index",  # 10-Year Treasury
-        "USGG20YR Index",  # 20-Year Treasury
-        "USGG30YR Index",  # 30-Year Treasury
-    ]
-
-    # USD swap rate tickers
-    swap_tickers = [
-        "USSW1 Curncy",    # 1-Year Swap
-        "USSW2 Curncy",    # 2-Year Swap
-        "USSW3 Curncy",    # 3-Year Swap
-        "USSW5 Curncy",    # 5-Year Swap
-        "USSW10 Curncy",   # 10-Year Swap
-        "USSW20 Curncy",   # 20-Year Swap
-        "USSW30 Curncy",   # 30-Year Swap
-    ]
 
     fields = ["PX_LAST"]
 
@@ -77,7 +60,7 @@ def pull_treasury_swap_data(start_date="1990-01-01", end_date=END_DATE):
     print("   Pulling Treasury yields...")
     treasury_df = process_bloomberg_df(
         blp.bdh(
-            tickers=treasury_tickers,
+            tickers=list(TREASURY_TICKERS.values()),
             flds=fields,
             start_date=start_date,
             end_date=end_date,
@@ -88,7 +71,7 @@ def pull_treasury_swap_data(start_date="1990-01-01", end_date=END_DATE):
     print("   Pulling swap rates...")
     swap_df = process_bloomberg_df(
         blp.bdh(
-            tickers=swap_tickers,
+            tickers=list(SWAP_TICKERS.values()),
             flds=fields,
             start_date=start_date,
             end_date=end_date,
