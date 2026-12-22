@@ -35,11 +35,11 @@ DATA_DIR = BASE_DIR / "_data"
 #
 # ### Data Sources
 #
-# - Bloomberg generic on-the-run Treasury yields (`GT{n} Govt`)
+# - FRED constant maturity Treasury yields, H.15 (`DGS{n}`)
 # - Bloomberg USD OIS swap rates on the fed funds rate (`USSO{n} CMPN Curncy`)
 #
 # The two rates are subtracted as quoted, as in the paper. The README gives the size of this and the
-# other limits of the data: holidays, doubtful quotes, and the 20-year series.
+# other limits of the data, such as doubtful quotes.
 
 # %% [markdown]
 # ## Data Overview
@@ -71,8 +71,7 @@ print(basis_stats[['mean', 'std', 'min', 'max', 'skewness', 'kurtosis']].round(2
 #
 # Absolute values of the daily spreads in basis points, January 2010 to February 2020. Columns
 # ending in `_paper` are the paper's. `share_negative` is the share of days on which the spread is
-# an arbitrage. We have about 110 more days than the paper, US bond market holidays, and no 20-year
-# series in this period because `GT20 Govt` starts on 2020-05-21.
+# an arbitrage. Every number agrees with the paper's to within rounding.
 
 # %%
 table1 = pd.read_csv(BASE_DIR / "_output" / "table1_comparison.csv", index_col="unique_id")

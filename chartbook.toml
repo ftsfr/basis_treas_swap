@@ -24,11 +24,12 @@ publishable = true
 name = "ftsfr_treasury_swap_basis"
 description = "Daily Treasury-Swap arbitrage spreads (OIS swap rate minus Treasury yield) for 7 tenors"
 sources = [
-    "Bloomberg Treasury Yields",
+    "FRED H.15 Treasury Yields",
     "Bloomberg OIS Swap Rates",
 ]
 providers = [
     "Bloomberg",
+    "FRED",
 ]
 contact_required = [
     "no",
@@ -38,6 +39,7 @@ pre_approved = [
 ]
 provider_links = [
     "https://bloomberg.com",
+    "https://fred.stlouisfed.org",
 ]
 tags = [
     "Treasury",
@@ -51,7 +53,7 @@ access_types = [
 ]
 license = "Bloomberg"
 restrictions = "No"
-pull_method = "Pulled from Bloomberg via xbbg"
+pull_method = "Swap rates pulled from Bloomberg via xbbg; Treasury yields downloaded from FRED"
 path = "./_data/ftsfr_treasury_swap_basis.parquet"
 date_col = "ds"
 docs = """
@@ -84,9 +86,9 @@ Arb_Swap_1, Arb_Swap_2, Arb_Swap_3, Arb_Swap_5, Arb_Swap_10, Arb_Swap_20, Arb_Sw
 
 ### Data Source
 
-Bloomberg generic on-the-run Treasury yields (`GT{n} Govt`) and USD OIS swap rates on the fed funds
-rate (`USSO{n} CMPN Curncy`). The 20-year series starts on 2020-05-21. US bond market holidays are
-kept, usually with the last Treasury quote. See the README for these and other limits of the data.
+Constant maturity Treasury yields from FRED (H.15, `DGS{n}`), as in the paper's code, and USD OIS swap
+rates on the fed funds rate from Bloomberg (`USSO{n} CMPN Curncy`). The 20- and 30-year series start on
+2011-09-27. See the README for the limits of the data.
 """
 
 [charts.treasury_swap_basis]

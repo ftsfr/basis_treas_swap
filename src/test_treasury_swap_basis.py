@@ -1,5 +1,6 @@
 """Tests of the pipeline on synthetic data. They need no Bloomberg data and write only to tmp_path."""
 
+import io
 import sys
 import types
 
@@ -12,6 +13,7 @@ import compare_table1
 import create_ftsfr_datasets
 import plot_figure
 import pull_bbg_treasury_swap as pull
+import pull_fred_treasury as fred
 
 TENORS = [1, 2, 3, 5, 10, 20, 30]
 DATES = pd.to_datetime(["2015-01-05", "2015-01-06", "2015-01-07"])
@@ -19,20 +21,17 @@ DATES = pd.to_datetime(["2015-01-05", "2015-01-06", "2015-01-07"])
 
 def make_legs(columns="two-level"):
     """Treasury yields of 4% and swap rates of (4 - tenor / 100)%, so the n-year spread is -n bp."""
-    treasury = pd.DataFrame(4.0, index=DATES, columns=[f"GT{n} Govt" for n in TENORS])
+    treasury = pd.DataFrame(4.0, index=DATES, columns=[f"DGS{n}" for n in TENORS])
     swap = pd.DataFrame(
         {f"USSO{n} CMPN Curncy": 4.0 - n / 100 for n in TENORS}, index=DATES
     )
-    frames = []
-    for df in (treasury, swap):
-        if columns == "two-level":  # the files on disk
-            df.index = df.index.date
-            df.columns = pd.MultiIndex.from_product([df.columns, ["PX_LAST"]])
-        else:  # what pull_bbg_treasury_swap.py writes
-            df.columns = [f"{col}_PX_LAST" for col in df.columns]
-            df = df.rename_axis("index").reset_index()
-        frames.append(df)
-    return frames
+    if columns == "two-level":  # the file on disk
+        swap.index = swap.index.date
+        swap.columns = pd.MultiIndex.from_product([swap.columns, ["PX_LAST"]])
+    else:  # what pull_bbg_treasury_swap.py writes
+        swap.columns = [f"{col}_PX_LAST" for col in swap.columns]
+        swap = swap.rename_axis("index").reset_index()
+    return [treasury, swap]
 
 
 def compute(treasury, swap):
@@ -53,7 +52,7 @@ def test_sign_units_and_tenors(columns):
 def test_missing_tenor_raises(leg):
     legs = make_legs()
     legs[leg] = legs[leg].drop(columns=legs[leg].columns[2])
-    with pytest.raises(ValueError, match="GT3 Govt|USSO3 CMPN Curncy"):
+    with pytest.raises(ValueError, match="DGS3|USSO3 CMPN Curncy"):
         compute(*legs)
 
 
@@ -88,14 +87,25 @@ def test_pull_asks_for_ois_and_feeds_the_calculation(monkeypatch):
         return pd.DataFrame(4.0, index=DATES.date, columns=columns)
 
     monkeypatch.setitem(sys.modules, "xbbg", types.SimpleNamespace(blp=types.SimpleNamespace(bdh=bdh)))
-    data = pull.pull_treasury_swap_data()
-    assert asked == [f"GT{n} Govt" for n in TENORS] + [f"USSO{n} CMPN Curncy" for n in TENORS]
-    assert (compute(data["treasury_yields"], data["swap_rates"]) == 0).all(axis=None)
+    swap = pull.pull_swap_rates()
+    assert asked == [f"USSO{n} CMPN Curncy" for n in TENORS]
+    assert (compute(make_legs()[0], swap) == 0).all(axis=None)
+
+
+def test_fred_pull_drops_holidays_and_keeps_partial_days(monkeypatch):
+    header = "observation_date," + ",".join(f"DGS{n}" for n in TENORS)
+    rows = ["1999-12-31" + ",5" * 7, "2015-01-01" + "," * 7, "2015-01-02,.,1,1,1,1,1,1"]
+    text = "\n".join([header, *rows])
+    read_csv = pd.read_csv
+    monkeypatch.setattr(fred.pd, "read_csv", lambda url, **kw: read_csv(io.StringIO(text), **kw))
+    yields = fred.pull_treasury_yields()
+    assert list(yields.index) == [pd.Timestamp("2015-01-02")]
+    assert np.isnan(yields.loc["2015-01-02", "DGS1"]) and yields.loc["2015-01-02", "DGS2"] == 1
 
 
 def write_inputs(data_dir):
     treasury, swap = make_legs()
-    treasury.to_parquet(data_dir / "treasury_yields.parquet")
+    treasury.to_parquet(data_dir / fred.FILENAME)
     swap.to_parquet(data_dir / "swap_rates.parquet")
 
 

@@ -85,7 +85,7 @@ def task_config():
 
 
 def task_pull():
-    """Pull Treasury yields and swap rates from Bloomberg."""
+    """Pull swap rates from Bloomberg."""
     if not BLOOMBERG_AVAILABLE:
         # Skip pull task when Bloomberg is not available
         return {
@@ -97,9 +97,19 @@ def task_pull():
         "actions": ["python src/pull_bbg_treasury_swap.py"],
         "file_dep": ["src/pull_bbg_treasury_swap.py"],
         "targets": [
-            DATA_DIR / "treasury_yields.parquet",
             DATA_DIR / "swap_rates.parquet",
         ],
+        "verbosity": 2,
+        "task_dep": ["config"],
+    }
+
+
+def task_pull_treasury():
+    """Pull constant maturity Treasury yields from FRED. Needs no Bloomberg terminal."""
+    return {
+        "actions": ["python src/pull_fred_treasury.py"],
+        "file_dep": ["src/pull_fred_treasury.py"],
+        "targets": [DATA_DIR / "h15_treasury_yields.parquet"],
         "verbosity": 2,
         "task_dep": ["config"],
     }
@@ -112,12 +122,13 @@ def task_calc():
         "file_dep": [
             "src/calc_treasury_swap_basis.py",
             "src/pull_bbg_treasury_swap.py",
-            DATA_DIR / "treasury_yields.parquet",
+            "src/pull_fred_treasury.py",
+            DATA_DIR / "h15_treasury_yields.parquet",
             DATA_DIR / "swap_rates.parquet",
         ],
         "targets": [DATA_DIR / "treasury_swap_basis.parquet"],
         "verbosity": 2,
-        "task_dep": ["pull"],
+        "task_dep": ["pull", "pull_treasury"],
     }
 
 
@@ -143,7 +154,7 @@ def task_generate_charts():
             "src/plot_figure.py",
             "src/compare_table1.py",
             "src/calc_treasury_swap_basis.py",
-            DATA_DIR / "treasury_yields.parquet",
+            DATA_DIR / "h15_treasury_yields.parquet",
             DATA_DIR / "swap_rates.parquet",
             DATA_DIR / "treasury_swap_basis.parquet",
         ],

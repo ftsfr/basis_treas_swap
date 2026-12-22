@@ -10,7 +10,7 @@ more than the swap (the Treasury is cheap to swaps); that is the arbitrage. A po
 spread is not a guaranteed arbitrage.
 
 Data Sources:
-    - Bloomberg generic on-the-run Treasury yields (GT{n} Govt)
+    - FRED constant maturity Treasury yields, H.15 (DGS{n}), as in the paper's code
     - Bloomberg USD OIS swap rates (USSO{n} CMPN Curncy)
 
 As in the paper, the two rates are subtracted as quoted: the OIS rate is annual ACT/360,
@@ -26,12 +26,14 @@ import pandas as pd
 
 import chartbook
 import pull_bbg_treasury_swap
-from pull_bbg_treasury_swap import SWAP_TICKERS, TREASURY_TICKERS
+import pull_fred_treasury
+from pull_bbg_treasury_swap import SWAP_TICKERS
+from pull_fred_treasury import TREASURY_SERIES
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 
-TENORS = list(TREASURY_TICKERS)
+TENORS = list(TREASURY_SERIES)
 
 # Output column names (in basis points)
 OUTPUT_COLUMNS = {tenor: f"Arb_Swap_{tenor}" for tenor in TENORS}
@@ -41,8 +43,8 @@ def select_tickers(df, tickers, suffix):
     """
     Return one column per tenor, named "{tenor}Y_{suffix}", with a DatetimeIndex.
 
-    The Bloomberg columns may be two-level, ("GT1 Govt", "PX_LAST"), or flat,
-    "GT1 Govt_PX_LAST" or "GT1 Govt". Dates are in the index or in a column "index".
+    The Bloomberg columns may be two-level, ("USSO1 CMPN Curncy", "PX_LAST"), or flat,
+    "USSO1 CMPN Curncy_PX_LAST" or "USSO1 CMPN Curncy". Dates are in the index or in a column "index".
 
     Raises
     ------
@@ -71,7 +73,7 @@ def prepare_data(treasury_df, swap_df):
     Parameters
     ----------
     treasury_df : pd.DataFrame
-        Treasury yields from Bloomberg, in percent
+        Treasury yields from FRED, in percent
     swap_df : pd.DataFrame
         OIS swap rates from Bloomberg, in percent
 
@@ -80,7 +82,7 @@ def prepare_data(treasury_df, swap_df):
     pd.DataFrame
         Columns "{tenor}Y_Treasury" and "{tenor}Y_Swap", indexed by date
     """
-    return select_tickers(treasury_df, TREASURY_TICKERS, "Treasury").merge(
+    return select_tickers(treasury_df, TREASURY_SERIES, "Treasury").merge(
         select_tickers(swap_df, SWAP_TICKERS, "Swap"),
         left_index=True,
         right_index=True,
@@ -120,8 +122,8 @@ def compute_treasury_swap_basis(df_merged):
 
 
 def calculate_treasury_swap_basis(data_dir=DATA_DIR):
-    """Load the two Bloomberg files and return the spreads in basis points."""
-    treasury_df = pull_bbg_treasury_swap.load_treasury_yields(data_dir=data_dir)
+    """Load the FRED and Bloomberg files and return the spreads in basis points."""
+    treasury_df = pull_fred_treasury.load_treasury_yields(data_dir=data_dir)
     swap_df = pull_bbg_treasury_swap.load_swap_rates(data_dir=data_dir)
     return compute_treasury_swap_basis(prepare_data(treasury_df, swap_df))
 

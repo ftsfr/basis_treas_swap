@@ -18,6 +18,7 @@ import plotly.graph_objects as go
 import chartbook
 import calc_treasury_swap_basis
 import pull_bbg_treasury_swap
+import pull_fred_treasury
 from compare_table1 import SAMPLE_END, SAMPLE_START
 
 # Defaults for plotting windows
@@ -161,7 +162,7 @@ def plot_main(data_dir: Path = DATA_DIR, output_dir: Path = OUTPUT_DIR) -> None:
     """
     arb_df = calc_treasury_swap_basis.load_treasury_swap_basis(data_dir=data_dir)
     legs_df = calc_treasury_swap_basis.prepare_data(
-        pull_bbg_treasury_swap.load_treasury_yields(data_dir=data_dir),
+        pull_fred_treasury.load_treasury_yields(data_dir=data_dir),
         pull_bbg_treasury_swap.load_swap_rates(data_dir=data_dir),
     )
 
