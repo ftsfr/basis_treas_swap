@@ -9,16 +9,16 @@ copyright = "2025"
 os_compatibility = [
     "Windows/Linux/MacOS (requires Bloomberg)",
 ]
-requires_chartbook = ">=0.6.0"
+requires_chartbook = ">=0.7.1.dev0"
 
 [scripts]
-build = "doit"
+build = "uv run doit"
 
 [notebooks.summary_treasury_swap_basis]
 name = "summary_treasury_swap_basis"
 description = "Summary statistics and visualization of Treasury-Swap basis"
 path = "_output/summary_treasury_swap_basis_ipynb.ipynb"
-publishable = true
+publish = true
 
 [dataframes.ftsfr_treasury_swap_basis]
 name = "ftsfr_treasury_swap_basis"
@@ -94,7 +94,7 @@ rates on the fed funds rate from Bloomberg (`USSO{n} CMPN Curncy`). The 20- and 
 [charts.treasury_swap_basis]
 name = "Treasury-Swap Basis"
 description = "Time series of Treasury-Swap arbitrage spreads by tenor"
-dataframe = "ftsfr_treasury_swap_basis"
+depends_on = ["dataframe/ftsfr_treasury_swap_basis"]
 path = "./_output/updated_swap_spread_arb_figure.html"
 tags = [
     "Treasury",
@@ -117,7 +117,7 @@ Time series plot showing the Treasury-Swap arbitrage spreads across different ma
 [charts.treasury_swap_basis_replicated]
 name = "Treasury-Swap Basis, Sample of the Paper"
 description = "Treasury-Swap arbitrage spreads by tenor, January 2010 to February 2020"
-dataframe = "ftsfr_treasury_swap_basis"
+depends_on = ["dataframe/ftsfr_treasury_swap_basis"]
 path = "./_output/replicated_swap_spread_arb_figure.html"
 tags = [
     "Treasury",

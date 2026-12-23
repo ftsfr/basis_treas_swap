@@ -114,16 +114,17 @@ new pull would have reversed the sign and replaced OIS by LIBOR swaps under the 
 ## Requirements
 
 - Bloomberg Terminal running, for the swap rates. The Treasury yields need only an internet connection
-- Python 3.10+
-- xbbg package
+- Python 3.12, which uv installs if it is missing
+- For a Bloomberg pull, `xbbg` 0.7.7 and Bloomberg's `blpapi`: run `uv run --extra bloomberg doit`
 
 ## Setup
 
 1. Ensure Bloomberg Terminal is running
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run pipeline: `doit`. It asks whether the Bloomberg terminal is open. Answer `y` to pull new data
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On the first run it installs Python and every
+   package, at the versions in `uv.lock`
+3. Run pipeline: `uv run doit`. It asks whether the Bloomberg terminal is open. Answer `y` to pull new data
    (this overwrites the swap rates), or press Enter to rebuild from the files in `_data`.
-4. Run tests: `pytest src`. They need no data.
+4. Run tests: `uv run pytest src`. They need no data.
 
 ## Academic References
 
