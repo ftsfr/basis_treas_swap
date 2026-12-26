@@ -2,6 +2,8 @@
 
 Daily spread between the fixed rate on overnight indexed swaps (OIS) and the Treasury yield of the same tenor, for seven tenors, from December 2001 to August 2025.
 
+**Replication.** It replicates the Treasury-swap columns of Table 1 in Siriwardane, Sunderam and Wallen (2025): every number matches to within rounding, for all seven tenors (see the [replication notes](docs_src/replication_notes.md#comparison-with-the-paper)).
+
 ## What you get
 
 | File in `_data/` | Content |
@@ -49,7 +51,7 @@ has revised its data.
 spread = (n-year OIS swap rate - n-year Treasury yield) × 100
 ```
 
-This is the Treasury-swap spread of Siriwardane, Sunderam and Wallen. The rates are subtracted as quoted, as in the paper. From 2010 to February 2020 our statistics match their Table 1 to within rounding.
+This is the Treasury-swap spread of Siriwardane, Sunderam and Wallen. The rates are subtracted as quoted, as in the paper.
 
 ## Data sources
 
